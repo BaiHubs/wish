@@ -1,0 +1,16 @@
+{
+  "name": "wish-meteor-demo",
+  "version": "1.0.0",
+  "main": "main.js",
+  "scripts": {
+    "start": "chcp 65001 && electron .",
+    "build": "electron-builder --win --onefile"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "allowScripts": {
+    "electron@33.4.11": true
+  }
+}
