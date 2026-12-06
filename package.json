@@ -1,14 +1,45 @@
 {
   "name": "wish-meteor-demo",
   "version": "1.0.0",
+  "description": "愿遇星流 · 繁花彩蝶 · 烟火祝福",
+  "author": "尘起叶落",
   "main": "main.js",
   "scripts": {
     "start": "chcp 65001 && electron .",
-    "build": "electron-builder --win --onefile"
+    "build": "electron-builder --win",
+    "build:installer": "electron-builder --win nsis --x64"
   },
   "devDependencies": {
     "electron": "^33.0.0",
     "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.wish.meteor",
+    "productName": "Wish",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "index.html",
+      "main.js",
+      "preload.js",
+      "js/**/*",
+      "assets/**/*",
+      "wish-text.json",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    }
   },
   "allowScripts": {
     "electron@33.4.11": true
