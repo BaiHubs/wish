@@ -1,0 +1,12 @@
+“你之前生成的女孩剪影太像平面简笔画了。请参考这张视觉参考图（脑海中的画面），彻底重构女孩模块。要求如下：
+
+形态与视角：我需要一个右侧脸（Right-facing profile）的女孩剪影。请放弃用简单线条绘制。你需要通过加载一张高清的、带有流动发丝和半透明流体的PNG蒙版图像（Alpha Mask）来实现。
+
+材质融合（流体+粒子）：女孩的轮廓不能是实心的，她的发丝和脖颈部分应该像液态玻璃（Liquid Glass）或半透明丝绸（Translucent Silk）。请使用 Perlin Noise（柏林噪声） 或 流体模拟算法（Fluid Simulation） 让剪影的边缘产生波浪般的起伏。
+
+粒子特效（星尘与雪花）：对加载的剪影蒙版进行边缘像素采样（Edge Pixel Sampling）。在采样点上生成高亮粒子（星尘 Stardust、雪花雪花状形状）。粒子需要沿剪影边缘发散、飘落，模拟图中的“碎裂/消散”效果。
+
+光影与色彩（发光与体积感）：女孩主体颜色采用渐变蓝紫调（Deep Blue to Violet），发丝边缘和高光处使用金粉（Golden Glitter）和高亮白（Pure White）。必须全局开启 globalCompositeOperation = 'lighter' 和 shadowBlur（辉光效果 Bloom Effect），体现强烈的体积光（Volumetric Lighting）。
+
+空间排版：将女孩放置在画面的左侧三分之一处（非对称构图），面朝右侧。给右侧留出大量空间用来展示繁花和蝴蝶飘散。
+
