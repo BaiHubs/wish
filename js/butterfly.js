@@ -929,7 +929,7 @@ export function createButterflyScene(ctx) {
   function enter() {
     flowerGather = new GlowEffect({
       targetPoints: assets.flower,
-      offsetX: -7.0,
+      offsetX: -8.6,
       offsetY: 3.6,
       offsetZ: -3.5,
       mode: "flower",
@@ -939,10 +939,10 @@ export function createButterflyScene(ctx) {
       haloScale: 9.4,
     });
     flowerHalo = makeGlowSprite(0xffb8d8, 0.075, 9.4);
-    flowerHalo.position.set(-7.0, 3.6, -4.4);
+    flowerHalo.position.set(-8.6, 3.6, -4.4);
     scene.add(flowerHalo);
     flowerCore = makeGlowSprite(0xffd27a, 0.52, 1.45);
-    flowerCore.position.set(-7.0, 3.6, -2.7);
+    flowerCore.position.set(-8.6, 3.6, -2.7);
     scene.add(flowerCore);
 
     text1Gather = new GatherPoints({
@@ -1062,12 +1062,17 @@ export function createButterflyScene(ctx) {
       }
       state.cameraTarget.set(-0.4, 0.4, 34);
       state.lookTarget.set(0.4, 0.2, 0);
-      if (state.phaseTime >= 4.6) {
-        if (text1Gather) {
-          fadeOut(text1Gather);
-          text1Gather = null;
+      if (state.phaseTime >= 2.8) {
+        state.setHint?.(true);
+        if (state.advanceRequested) {
+          state.advanceRequested = false;
+          state.setHint?.(false);
+          if (text1Gather) {
+            fadeOut(text1Gather);
+            text1Gather = null;
+          }
+          gotoPhase(PHASE.GIRL_TO_BUTTERFLY);
         }
-        gotoPhase(PHASE.GIRL_TO_BUTTERFLY);
       }
     }
 
@@ -1143,27 +1148,32 @@ export function createButterflyScene(ctx) {
       if (flowerCore) flowerCore.material.opacity = 0;
       state.cameraTarget.set(0, 0.8, 33);
       state.lookTarget.set(0, 0.4, 0);
-      if (state.phaseTime >= 4.2) {
-        if (flowerGather) fadeOut(flowerGather);
-        if (text1Gather) fadeOut(text1Gather);
-        if (text2Gather) fadeOut(text2Gather);
-        for (const b of butterflies) fadeOut(b);
-        trailFade = 0;
-        flowerGather = null;
-        text1Gather = null;
-        text2Gather = null;
-        butterflies = [];
-        if (flowerHalo) {
-          scene.remove(flowerHalo);
-          flowerHalo.material.dispose();
-          flowerHalo = null;
+      if (state.phaseTime >= 2.8) {
+        state.setHint?.(true);
+        if (state.advanceRequested) {
+          state.advanceRequested = false;
+          state.setHint?.(false);
+          if (flowerGather) fadeOut(flowerGather);
+          if (text1Gather) fadeOut(text1Gather);
+          if (text2Gather) fadeOut(text2Gather);
+          for (const b of butterflies) fadeOut(b);
+          trailFade = 0;
+          flowerGather = null;
+          text1Gather = null;
+          text2Gather = null;
+          butterflies = [];
+          if (flowerHalo) {
+            scene.remove(flowerHalo);
+            flowerHalo.material.dispose();
+            flowerHalo = null;
+          }
+          if (flowerCore) {
+            scene.remove(flowerCore);
+            flowerCore.material.dispose();
+            flowerCore = null;
+          }
+          gotoPhase(PHASE.ALL_TO_SILENCE);
         }
-        if (flowerCore) {
-          scene.remove(flowerCore);
-          flowerCore.material.dispose();
-          flowerCore = null;
-        }
-        gotoPhase(PHASE.ALL_TO_SILENCE);
       }
     }
   }

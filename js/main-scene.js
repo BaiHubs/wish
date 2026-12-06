@@ -49,6 +49,21 @@ const CONFIG = {
 // 基础场景
 // ============================================================
 const canvas = document.getElementById("canvas");
+const bgm = document.getElementById("bgm");
+let bgmLevel = 0;
+if (bgm) {
+  bgm.volume = 0;
+  const startBgm = () => {
+    if (!bgm.paused) return;
+    const attempt = bgm.play();
+    if (attempt && typeof attempt.catch === "function") {
+      attempt.catch(() => {});
+    }
+  };
+  // 先尝试自动播放；浏览器/Electron 拦截时，第一次点击会自动开始
+  startBgm();
+  window.addEventListener("pointerdown", startBgm);
+}
 const renderer = new THREE.WebGLRenderer({
   canvas,
   alpha: true,
@@ -151,16 +166,54 @@ const STATE = {
   lookCurrent: new THREE.Vector3(0, 0, 0),
   parallax: new THREE.Vector2(0, 0),
   parallaxTarget: new THREE.Vector2(0, 0),
+  mouseNDC: new THREE.Vector2(0, 0),
+  mouseWorld: new THREE.Vector3(999, 999, 0),
+  mouseActive: false,
+  advanceRequested: false,
+  setHint: null,
+  endRequested: false,
+  endFade: 0,
+  closed: false,
+  endFadeEl: null,
   aspect: window.innerWidth / window.innerHeight,
 };
 
 // 鼠标 / 陀螺仪视差：近处元素移动幅度更大
 const parallax3 = new THREE.Vector3();
+const mouseWorldDir = new THREE.Vector3();
 window.addEventListener("pointermove", (e) => {
   const nx = (e.clientX / window.innerWidth) * 2 - 1;
   const ny = (e.clientY / window.innerHeight) * 2 - 1;
   STATE.parallaxTarget.set(nx * 1.35, -ny * 0.95);
+  STATE.mouseNDC.set(nx, -ny);
+  STATE.mouseActive = true;
 });
+window.addEventListener("pointerleave", () => {
+  STATE.mouseActive = false;
+});
+window.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  if (STATE.phase === PHASE.FIREWORK_AND_FIREWORK_TEXT) {
+    STATE.endRequested = true;
+    STATE.setHint?.(false);
+  } else {
+    STATE.advanceRequested = true;
+  }
+});
+
+const clickHint = document.createElement("div");
+clickHint.id = "click-hint";
+clickHint.textContent = "点击继续";
+document.body.appendChild(clickHint);
+STATE.setHint = (visible, text) => {
+  if (text) clickHint.textContent = text;
+  clickHint.classList.toggle("show", !!visible);
+};
+
+const endFadeEl = document.createElement("div");
+endFadeEl.id = "end-fade";
+document.body.appendChild(endFadeEl);
+STATE.endFadeEl = endFadeEl;
 window.addEventListener("deviceorientation", (e) => {
   if (e.gamma == null && e.beta == null) return;
   const gx = clamp((e.gamma || 0) / 45, -1, 1);
@@ -389,6 +442,7 @@ class GatherPoints {
     colorA = new THREE.Color(0xbfe4ff),
     colorB = new THREE.Color(0xffffff),
     size = CONFIG.text.size,
+    scale = 1,
     opacity = 0.95,
     startFrom = "random",
     duration = CONFIG.text.duration,
@@ -401,6 +455,7 @@ class GatherPoints {
     this.colorA = colorA;
     this.colorB = colorB;
     this.size = size;
+    this.scale = scale;
     this.baseOpacity = opacity;
     this.startFrom = startFrom;
     this.duration = duration;
@@ -464,8 +519,8 @@ class GatherPoints {
         sz = (Math.random() - 0.5) * 14;
       }
 
-      const tx = p.x + this.offsetX;
-      const ty = p.y + this.offsetY;
+      const tx = p.x * this.scale + this.offsetX;
+      const ty = p.y * this.scale + this.offsetY;
       const tz = p.z;
 
       // 聚合路径带一点弧线，像被星风卷过来
@@ -485,6 +540,10 @@ class GatherPoints {
         arcX: Math.cos(a) * arc,
         arcY: Math.sin(a) * arc * 0.7,
         arcZ: (Math.random() - 0.5) * arc,
+        ox: 0,
+        oy: 0,
+        oz: 0,
+        mPhase: Math.random() * Math.PI * 2,
       });
 
       const k = clamp((p.x - minX) / spanX, 0, 1);
@@ -541,7 +600,7 @@ class GatherPoints {
     // 文字底层的柔光层：既保证可读性，也让粒子文字像悬挂的星辉
     this.glowSprite = null;
     if (this.glow) {
-      const textW = Math.max(0.001, maxX - minX);
+      const textW = Math.max(0.001, maxX - minX) * this.scale;
       const sx = textW * (this.glow.canvasW / this.glow.glyphWidthPx);
       const sy = sx * (this.glow.canvasH / this.glow.canvasW);
       const tint = this.colorA.clone().lerp(this.colorB, 0.35);
@@ -591,22 +650,50 @@ class GatherPoints {
 
     if (!this.finished) {
       this.progress = Math.min(1, this.progress + dt / this.duration);
-      const p = this.progress;
-      for (let i = 0; i < this.n; i++) {
-        const it = this._items[i];
-        const local = clamp((p - it.delay) / (1 - it.delay), 0, 1);
-        const e = easeOutCubic(local);
-        const wave = Math.sin(Math.PI * e);
-        const i3 = i * 3;
-        this.pos[i3] = it.sx + (it.tx - it.sx) * e + it.arcX * wave;
-        this.pos[i3 + 1] =
-          it.sy + (it.ty - it.sy) * e + it.arcY * wave;
-        this.pos[i3 + 2] =
-          it.sz + (it.tz - it.sz) * e + it.arcZ * wave;
-      }
-      this.geometry.attributes.position.needsUpdate = true;
-      if (p >= 1) this.finished = true;
+      if (this.progress >= 1) this.finished = true;
     }
+
+    // 文字粒子对鼠标产生排斥，鼠标离开后缓回原位
+    const p = this.progress;
+    const mouseActive = STATE.mouseActive;
+    const mouse = STATE.mouseWorld;
+    const ease = 1 - Math.pow(0.0015, dt);
+    for (let i = 0; i < this.n; i++) {
+      const it = this._items[i];
+      const local = clamp((p - it.delay) / (1 - it.delay), 0, 1);
+      const e = easeOutCubic(local);
+      const wave = Math.sin(Math.PI * e);
+      const bx = it.sx + (it.tx - it.sx) * e + it.arcX * wave;
+      const by = it.sy + (it.ty - it.sy) * e + it.arcY * wave;
+      const bz = it.sz + (it.tz - it.sz) * e + it.arcZ * wave;
+
+      let ox = 0;
+      let oy = 0;
+      let oz = 0;
+      if (mouseActive) {
+        const dx = bx - mouse.x;
+        const dy = by - mouse.y;
+        const dist = Math.hypot(dx, dy);
+        const radius = 2.35;
+        if (dist < radius) {
+          const f = 1 - dist / radius;
+          const push = f * f * 2.6;
+          const inv = 1 / (dist + 0.0001);
+          ox = dx * inv * push + Math.cos(it.mPhase) * push * 0.2;
+          oy = dy * inv * push + Math.sin(it.mPhase) * push * 0.2;
+          oz = Math.sin(it.mPhase * 1.7) * push * 0.25;
+        }
+      }
+      it.ox += (ox - it.ox) * ease;
+      it.oy += (oy - it.oy) * ease;
+      it.oz += (oz - it.oz) * ease;
+
+      const i3 = i * 3;
+      this.pos[i3] = bx + it.ox;
+      this.pos[i3 + 1] = by + it.oy;
+      this.pos[i3 + 2] = bz + it.oz;
+    }
+    this.geometry.attributes.position.needsUpdate = true;
 
     if (this.glowSprite) {
       const gp = easeOutCubic(clamp((this.progress - 0.05) / 0.95, 0, 1));
@@ -1038,12 +1125,22 @@ function updateDust(dt, time) {
 // ============================================================
 // 目标点资源（文字直接用 Canvas 采样，无需联网字体）
 // ============================================================
-const TEXT_STRINGS = [
+const DEFAULT_TEXT_STRINGS = [
   "愿遇星流，所愿皆赴",
   "愿如繁花，静绽芳华",
   "愿如彩蝶，乘风而舞",
   "烟火漫空，节日快乐",
 ];
+const configuredTexts =
+  typeof window !== "undefined" &&
+  window.wishApp &&
+  Array.isArray(window.wishApp.texts?.lines)
+    ? window.wishApp.texts.lines.filter((t) => typeof t === "string")
+    : [];
+const TEXT_STRINGS =
+  configuredTexts.length >= 4
+    ? configuredTexts.slice(0, 4)
+    : DEFAULT_TEXT_STRINGS;
 const TEXT_GLOWS = TEXT_STRINGS.map((t) => makeTextGlowTexture(t));
 
 const assets = {
@@ -1063,6 +1160,8 @@ const assets = {
 function gotoPhase(next) {
   STATE.phase = next;
   STATE.phaseTime = 0;
+  STATE.advanceRequested = false;
+  STATE.setHint?.(false);
 }
 
 // ============================================================
@@ -1164,11 +1263,47 @@ function animate(now) {
     STATE.lookCurrent.lerp(STATE.lookTarget, 1 - Math.pow(0.0015, dt)),
   );
 
+  if (STATE.mouseActive) {
+    mouseWorldDir
+      .set(STATE.mouseNDC.x, STATE.mouseNDC.y, 0.5)
+      .unproject(camera)
+      .sub(camera.position)
+      .normalize();
+    if (Math.abs(mouseWorldDir.z) > 1e-4) {
+      const distToPlane = -camera.position.z / mouseWorldDir.z;
+      STATE.mouseWorld
+        .copy(camera.position)
+        .addScaledVector(mouseWorldDir, distToPlane);
+    }
+  } else {
+    STATE.mouseWorld.set(999, 999, 0);
+  }
+
   // 各阶段模块按顺序接管自己负责的阶段，并推进阶段切换
   scenes.clock.update(dt, t);
   scenes.meteor.update(dt, t);
   scenes.butterfly.update(dt, t);
   scenes.firework.update(dt, t);
+
+  if (bgm && !bgm.paused) {
+    bgmLevel = Math.min(0.32, Math.max(0, bgmLevel + Math.max(0, dt) * 0.12));
+    bgm.volume = bgmLevel;
+  }
+
+  if (STATE.endRequested) {
+    STATE.endFade = Math.min(1, STATE.endFade + dt / 0.9);
+    if (STATE.endFadeEl) {
+      STATE.endFadeEl.style.opacity = String(STATE.endFade);
+    }
+    if (STATE.endFade >= 1 && !STATE.closed) {
+      STATE.closed = true;
+      if (window.wishApp && typeof window.wishApp.close === "function") {
+        window.wishApp.close();
+      } else {
+        window.close();
+      }
+    }
+  }
 
   // 正在淡出的旧元素继续演算，完全透明后自动销毁
   for (let i = fading.length - 1; i >= 0; i--) {

@@ -721,7 +721,8 @@ export function createFireworkScene(ctx) {
           offsetY: -7.1,
           colorA: new THREE.Color(0xffcf5c),
           colorB: new THREE.Color(0xff7a4a),
-          size: CONFIG.text.size * 1.2,
+          size: CONFIG.text.size * 1.35,
+          scale: 1.3,
           opacity: 1.0,
           startFrom: "random",
           glow: assets.textGlow[3],
@@ -740,10 +741,11 @@ export function createFireworkScene(ctx) {
       scenes.meteor.hide();
       updateFireworks(dt, time, 0.24);
       if (text3Gather) text3Gather.update(dt);
+      if (state.phaseTime > 0.8) state.setHint?.(true, "点击结束");
       if (textHalo) {
         textHalo.material.opacity =
           0.1 + 0.03 * Math.sin(time * 1.3) + (text3Gather ? 0.03 : 0);
-        textHalo.scale.setScalar(16 + 0.8 * Math.sin(time * 0.9));
+        textHalo.scale.setScalar(21 + 1.0 * Math.sin(time * 0.9));
       }
       state.cameraTarget.set(0, 1.4, 32);
       state.lookTarget.set(0, 0.8, 0);

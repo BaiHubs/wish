@@ -1,6 +1,6 @@
 // main.js —— 诊断 + 修复版
 // 目标：让"看似卡住"的透明置顶窗口变得可观测、可定位，并修正加载路径与置顶层级问题
-const { app, BrowserWindow } = require("electron");
+const { app, BrowserWindow, ipcMain } = require("electron");
 const path = require("path");
 
 // ★ 调试开关：想看窗口是否正常渲染时，把 DEBUG_VISIBLE 设为 true
@@ -21,11 +21,13 @@ function createWin() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
+      sandbox: false,
+      preload: path.join(__dirname, "preload.js"),
     },
   });
 
-  // 调试时才允许鼠标点击，否则完全穿透到桌面
-  if (!DEBUG_VISIBLE) win.setIgnoreMouseEvents(true);
+  // 需要鼠标点击推进和文字扰动：不再让窗口穿透鼠标
+  win.setIgnoreMouseEvents(false);
 
   // ★ 关键修正 1：用 __dirname 绝对路径加载，杜绝"相对工作目录找不到 index.html"导致的空白/无内容
   const htmlPath = path.join(__dirname, "index.html");
@@ -55,7 +57,7 @@ function createWin() {
     // ★ 关键修正 3：Windows 上透明窗口的置顶层级用 screen-saver 才稳定，
     // 普通 true 容易被其它顶层窗口压住或透明合成异常
     win.setAlwaysOnTop(true, "screen-saver");
-    win.focusable = DEBUG_VISIBLE;
+    win.focusable = true;
   });
 
   // 调试时打开 DevTools，方便看前端 console 与网络
@@ -63,6 +65,11 @@ function createWin() {
 
   win.on("closed", () => console.log("[main] 窗口已关闭"));
 }
+
+ipcMain.on("wish-close", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win && !win.isDestroyed()) win.close();
+});
 
 app.whenReady().then(() => {
   console.log("[main] app ready，Electron", process.versions.electron, "启动中…");

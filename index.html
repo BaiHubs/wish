@@ -3,7 +3,7 @@
   <head>
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://cdn.jsdelivr.net; img-src 'self' data: blob:;"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://cdn.jsdelivr.net; media-src 'self'; img-src 'self' data: blob:;"
     />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -57,10 +57,39 @@
         position: relative;
         z-index: 1;
       }
+      #click-hint {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        z-index: 6;
+        transform: translate(-50%, 8px);
+        color: rgba(214, 242, 255, 0.92);
+        font: 500 13px/1.4 "Microsoft YaHei", "Segoe UI", sans-serif;
+        letter-spacing: 0.32em;
+        padding-left: 0.32em;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.45s ease, transform 0.45s ease;
+        text-shadow: 0 0 14px rgba(120, 200, 255, 0.62);
+        user-select: none;
+      }
+      #click-hint.show {
+        opacity: 0.82;
+        transform: translate(-50%, 0);
+      }
+      #end-fade {
+        position: fixed;
+        inset: 0;
+        z-index: 9;
+        background: #000;
+        opacity: 0;
+        pointer-events: none;
+      }
     </style>
   </head>
   <body>
     <canvas id="canvas"></canvas>
+    <audio id="bgm" src="./assets/bgm.mp3" loop preload="auto" aria-hidden="true"></audio>
 
     <!-- 引入 importmap 映射 Three.js 核心库和扩展包路径 -->
     <script type="importmap">

@@ -78,9 +78,9 @@ export function createMeteorScene(ctx) {
         }
       };
       img.onerror = () => {
-        console.warn("[girl] girl-cutout.png not found");
+        console.warn("[girl] assets/girl-cutout.png not found");
       };
-      img.src = "girl-cutout.png";
+      img.src = "assets/girl-cutout.png";
     }
 
     _applyReferenceImage(img) {
@@ -809,13 +809,18 @@ void main() {
       if (text0Gather) text0Gather.update(dt);
       state.cameraTarget.set(-1.6, 0.8, 36);
       state.lookTarget.set(-1.4, 0.6, 0);
-      if (state.phaseTime >= 4.2) {
-        if (text0Gather) {
-          fadeOut(text0Gather);
-          text0Gather = null;
+      if (state.phaseTime >= 2.8) {
+        state.setHint?.(true);
+        if (state.advanceRequested) {
+          state.advanceRequested = false;
+          state.setHint?.(false);
+          if (text0Gather) {
+            fadeOut(text0Gather);
+            text0Gather = null;
+          }
+          scenes.butterfly.enter();
+          gotoPhase(PHASE.FLOWER_AND_FLOWER_TEXT);
         }
-        scenes.butterfly.enter();
-        gotoPhase(PHASE.FLOWER_AND_FLOWER_TEXT);
       }
     }
 

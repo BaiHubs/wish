@@ -1,7 +1,0 @@
-空间轨道（3D 旋转轨迹）：不要画平面直线。请使用极坐标系（Polar Coordinates）或参数方程（Parametric Equations）。轨迹必须围绕时钟的中心点（centerX, centerY）进行螺旋式或同心圆式的旋转。引入 z 轴深度，让轨迹有从时钟背后穿过、再绕到前面的3D 环绕感（3D Orbital Rings）。
-
-运动拖尾（Motion Trails & Ghosting）：核心是实现动态模糊/拖尾特效。每个轨迹点不能只是一个实心圆，需要记录过去 N 帧的位置，或者使用 canvas 的半透明底色覆盖（Fade Effect）配合 globalCompositeOperation = 'lighter'（叠加发光），形成具有速度线（Speed Lines）特征的渐隐长尾。
-
-流体与粒子扰动（Fluid & Noise Distortion）：轨迹不能是完美的几何圆，必须加入柏林噪声（Perlin Noise）或正弦波（Sine Wave）扰动。让流线产生如丝绸、水波般的扭曲和拉伸感。
-
-颜色与辉光（Color & Bloom）：轨迹采用高亮青色（Cyan）、电光蓝（Electric Blue）和纯白的渐变。头部高亮，尾部透明。必须开启 shadowBlur（发光阴影）或编写 WebGL 的 Bloom 后处理特效，让轨迹边缘呈现霓虹发光效果。”
