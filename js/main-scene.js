@@ -169,6 +169,8 @@ const STATE = {
   mouseNDC: new THREE.Vector2(0, 0),
   mouseWorld: new THREE.Vector3(999, 999, 0),
   mouseActive: false,
+  lastMouseMove: -999,
+  mouseTrail: [],
   advanceRequested: false,
   setHint: null,
   endRequested: false,
@@ -187,6 +189,7 @@ window.addEventListener("pointermove", (e) => {
   STATE.parallaxTarget.set(nx * 1.35, -ny * 0.95);
   STATE.mouseNDC.set(nx, -ny);
   STATE.mouseActive = true;
+  STATE.lastMouseMove = performance.now() * 0.001;
 });
 window.addEventListener("pointerleave", () => {
   STATE.mouseActive = false;
@@ -228,6 +231,23 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 const easeInOutSine = (t) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(t, 0, 1));
+
+// 鼠标斥力：供文字、流星、女孩、繁花、蝴蝶共用
+function mouseRepel(x, y, radius = 2.6, strength = 2.6) {
+  if (!STATE.mouseActive) return null;
+  const dx = x - STATE.mouseWorld.x;
+  const dy = y - STATE.mouseWorld.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist >= radius) return null;
+  const f = 1 - dist / radius;
+  const push = f * f * strength;
+  const inv = 1 / (dist + 0.0001);
+  return {
+    x: dx * inv * push,
+    y: dy * inv * push,
+    z: push * 0.22,
+  };
+}
 
 // 所有发光粒子共享的时间 / 屏幕缩放 uniform，避免逐材质逐帧同步
 const sharedUniforms = {
@@ -1202,6 +1222,7 @@ const ctx = {
     GlowCloud,
     GatherPoints,
     fadeOut,
+    mouseRepel,
   },
   view: {
     get aspect() {
@@ -1274,6 +1295,20 @@ function animate(now) {
       STATE.mouseWorld
         .copy(camera.position)
         .addScaledVector(mouseWorldDir, distToPlane);
+    }
+    if (STATE.mouseWorld.x < 100) {
+      STATE.mouseTrail.push({
+        x: STATE.mouseWorld.x,
+        y: STATE.mouseWorld.y,
+        t,
+      });
+      if (STATE.mouseTrail.length > 140) STATE.mouseTrail.shift();
+      while (
+        STATE.mouseTrail.length > 0 &&
+        STATE.mouseTrail[0].t < t - 2.2
+      ) {
+        STATE.mouseTrail.shift();
+      }
     }
   } else {
     STATE.mouseWorld.set(999, 999, 0);

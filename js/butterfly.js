@@ -521,6 +521,8 @@ export function createButterflyScene(ctx) {
       pathAmpX = 0.5,
       pathAmpY = 0.35,
       pathSpeed = 1,
+      followMouse = false,
+      followSpeed = 4.6,
       haloColor = 0x9fb8ff,
       haloOpacity = 0.14,
       haloScale = 9,
@@ -535,6 +537,17 @@ export function createButterflyScene(ctx) {
       this.pathAmpX = pathAmpX;
       this.pathAmpY = pathAmpY;
       this.pathSpeed = pathSpeed;
+      this.followMouse = followMouse;
+      this.followSpeed = followSpeed;
+      this.followX = offsetX;
+      this.followY = offsetY;
+      this.followZ = offsetZ;
+      this.followVX = 0;
+      this.followVY = 0;
+      this.lastHeading = null;
+      this.wanderTimer = 0;
+      this.wanderTX = offsetX;
+      this.wanderTY = offsetY;
       this.progress = 0;
       this.pulse = Math.random() * TAU;
       this.haloOpacity = haloOpacity;
@@ -705,6 +718,7 @@ export function createButterflyScene(ctx) {
       this.flightX = this.offsetX;
       this.flightY = this.offsetY;
       this.flightZ = this.offsetZ;
+      if (this.followMouse) this._updateFollower(dt, time);
 
       for (let i = 0; i < this.n; i++) {
         const it = this.items[i];
@@ -735,16 +749,34 @@ export function createButterflyScene(ctx) {
               Math.sin(dyPhase * 0.63 + 0.7) * 0.63 * 0.24 * 0.31) *
             this.pathAmpY *
             tSpeed;
-          const heading = Math.atan2(vy, vx);
-          const bank = clamp(heading * 0.38, -0.45, 0.45);
+          let heading = Math.atan2(vy, vx);
+          if (this.followMouse) {
+            const fvx = this.followVX || 0;
+            const fvy = this.followVY || 0;
+            if (Math.hypot(fvx, fvy) > 0.03) {
+              heading = Math.atan2(fvy, fvx);
+            } else if (this.lastHeading != null) {
+              heading = this.lastHeading;
+            }
+          } else if (Math.hypot(vx, vy) < 0.03 && this.lastHeading != null) {
+            heading = this.lastHeading;
+          }
+          if (this.lastHeading == null) this.lastHeading = heading;
+          const headingDiff = Math.atan2(
+            Math.sin(heading - this.lastHeading),
+            Math.cos(heading - this.lastHeading),
+          );
+          this.lastHeading += headingDiff * Math.min(1, dt * 8);
+          // 本地头朝 +Y，转到速度方向
+          const bodyAngle = this.lastHeading - Math.PI / 2;
           const yaw = 0.24 + Math.sin(time * 0.42 + this.flapPhase) * 0.32;
           const pitch = 0.1 + Math.cos(time * 0.33 + this.flapPhase) * 0.17;
           const flyZ = Math.sin(time * 0.3 + this.flapPhase) * 2.6;
           this.flightX = this.offsetX + flyX;
           this.flightY = this.offsetY + flyY;
           this.flightZ = this.offsetZ + flyZ;
-          const cb = Math.cos(bank);
-          const sb = Math.sin(bank);
+          const cb = Math.cos(bodyAngle);
+          const sb = Math.sin(bodyAngle);
           const cyw = Math.cos(yaw);
           const syw = Math.sin(yaw);
           const cp = Math.cos(pitch);
@@ -768,9 +800,15 @@ export function createButterflyScene(ctx) {
           const z3 = -bx * syw + lz2 * cyw;
           const y3 = by * cp - z3 * sp;
           const z4 = by * sp + z3 * cp;
-          fx = x3 + this.offsetX + flyX + orbit;
-          fy = y3 + this.offsetY + flyY;
-          fz = z4 + this.offsetZ + flyZ;
+          if (this.followMouse) {
+            fx = x3 + this.followX + orbit;
+            fy = y3 + this.followY;
+            fz = z4 + this.followZ + flyZ * 0.35;
+          } else {
+            fx = x3 + this.offsetX + flyX + orbit;
+            fy = y3 + this.offsetY + flyY;
+            fz = z4 + this.offsetZ + flyZ;
+          }
         } else if (this.mode === "flower" && it.kind === "dust") {
           const orbit = it.orbit ? Math.sin(time * 0.7 + it.pulse) * it.orbit : 0;
           fx = it.lx * (0.85 + 0.15 * bloom) + this.offsetX + orbit;
@@ -803,6 +841,12 @@ export function createButterflyScene(ctx) {
       }
       this.writePos();
 
+      if (this.followMouse) {
+        this.flightX = this.followX;
+        this.flightY = this.followY;
+        this.flightZ = this.followZ;
+      }
+
       if (this.halo) {
         this.halo.position.set(
           this.flightX,
@@ -819,6 +863,59 @@ export function createButterflyScene(ctx) {
           this.haloScale * (0.94 + 0.06 * Math.sin(time * 0.6)),
         );
       }
+    }
+
+    _updateFollower(dt, time) {
+      const idle = time - (state.lastMouseMove ?? -999);
+      const hasMouse =
+        state.mouseActive &&
+        state.mouseWorld &&
+        state.mouseWorld.x < 100;
+      let tx;
+      let ty;
+
+      if (hasMouse && idle < 0.85) {
+        tx = state.mouseWorld.x;
+        ty = state.mouseWorld.y;
+        const trail = state.mouseTrail;
+        if (trail && trail.length > 8) {
+          const wanted = time - 0.2;
+          for (let i = trail.length - 1; i >= 0; i--) {
+            if (trail[i].t <= wanted) {
+              tx = trail[i].x;
+              ty = trail[i].y;
+              break;
+            }
+          }
+        }
+        this.wanderTimer = 0;
+      } else {
+        this.wanderTimer -= dt;
+        if (this.wanderTimer <= 0) {
+          this.wanderTimer = 1.2 + Math.random() * 1.6;
+          this.wanderTX = this.followX + (Math.random() - 0.5) * 10;
+          this.wanderTY = this.followY + (Math.random() - 0.5) * 6;
+        }
+        tx = this.wanderTX;
+        ty = this.wanderTY;
+      }
+
+      const dx = tx - this.followX;
+      const dy = ty - this.followY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 0.02) {
+        const step = Math.min(this.followSpeed * dt, dist);
+        this.followX += (dx / dist) * step;
+        this.followY += (dy / dist) * step;
+        if (dt > 1e-5) {
+          this.followVX = ((dx / dist) * step) / dt;
+          this.followVY = ((dy / dist) * step) / dt;
+        }
+      } else {
+        this.followVX *= 0.85;
+        this.followVY *= 0.85;
+      }
+      this.followZ = this.offsetZ + Math.sin(time * 0.7 + this.flapPhase) * 1.0;
     }
 
     dispose() {
@@ -970,6 +1067,8 @@ export function createButterflyScene(ctx) {
         offsetZ: 3.0,
         mode: "butterfly",
         startFrom: "girl",
+        followMouse: true,
+        followSpeed: 4.6,
         flapSpeed: 4.6,
         flapPhase: 0.4,
         pathAmpX: 8.8,
@@ -1032,6 +1131,60 @@ export function createButterflyScene(ctx) {
         haloColor: 0x8fe6ff,
         haloOpacity: 0.06,
         haloScale: 3.6,
+      }),
+    );
+    butterflies.push(
+      new GlowEffect({
+        targetPoints: assets.butterflySmall,
+        offsetX: -2.4,
+        offsetY: 4.4,
+        offsetZ: 1.8,
+        mode: "butterfly",
+        startFrom: "girl",
+        flapSpeed: 5.0,
+        flapPhase: 2.6,
+        pathAmpX: 7.8,
+        pathAmpY: 4.6,
+        pathSpeed: 1.12,
+        haloColor: 0xd0a8ff,
+        haloOpacity: 0.06,
+        haloScale: 3.8,
+      }),
+    );
+    butterflies.push(
+      new GlowEffect({
+        targetPoints: assets.butterflySmall,
+        offsetX: 9.6,
+        offsetY: -3.6,
+        offsetZ: -3.2,
+        mode: "butterfly",
+        startFrom: "girl",
+        flapSpeed: 5.6,
+        flapPhase: 4.2,
+        pathAmpX: 8.4,
+        pathAmpY: 4.8,
+        pathSpeed: 1.3,
+        haloColor: 0x74dfff,
+        haloOpacity: 0.055,
+        haloScale: 3.6,
+      }),
+    );
+    butterflies.push(
+      new GlowEffect({
+        targetPoints: assets.butterflySmall,
+        offsetX: 0.2,
+        offsetY: -5.2,
+        offsetZ: 4.2,
+        mode: "butterfly",
+        startFrom: "girl",
+        flapSpeed: 4.4,
+        flapPhase: 0.7,
+        pathAmpX: 7.2,
+        pathAmpY: 4.2,
+        pathSpeed: 1.0,
+        haloColor: 0x9fb8ff,
+        haloOpacity: 0.05,
+        haloScale: 3.4,
       }),
     );
     starTrail = new ButterflyTrails();

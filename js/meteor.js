@@ -689,7 +689,6 @@ void main() {
 
       m.headAt(headPos);
       ribbon.add(m, headPos, env * intensity, 0.45 + 0.4 * intensity);
-
       // 沿尾迹撒少量星屑，保留颗粒感
       if (m.primary) {
         for (let k = 0; k < 3; k++) {
