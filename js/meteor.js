@@ -24,10 +24,10 @@ export function createMeteorScene(ctx) {
   // ============================================================
   // 参考图 cutout 的世界矩形（Girl.jpg 的裁剪、蒙版已烘焙进 girl-cutout.png）
   const REF_RECT = {
-    left: 3.8,
-    top: 2.8,
-    width: 19.2,
-    height: 19.2,
+    left: 4.5,
+    top: 6.5,
+    width: 23.0,
+    height: 23.0,
   };
 
   class GirlSilhouette {
@@ -44,13 +44,19 @@ export function createMeteorScene(ctx) {
       this.offsetY = CONFIG.silhouette.offsetY;
       this.depthZ = CONFIG.silhouette.depthZ || 0;
       this.imageDim = 1.0;
+      this.imageMorph = 1.0;
+      this.morphing = false;
+      this.morphT = 0;
+      this.morphDuration = 1.35;
+      this.imageCenterX = REF_RECT.left + REF_RECT.width / 2;
+      this.imageCenterY = REF_RECT.top - REF_RECT.height / 2;
       this.imageSprite = null;
 
-      this.halo = makeGlowSprite(0x6d7fff, 0.17, 26);
-      this.halo.position.set(12.8, -4.2, this.depthZ - 1.8);
+      this.halo = makeGlowSprite(0x6d7fff, 0.17, 28);
+      this.halo.position.set(15.5, -4.8, this.depthZ - 1.8);
       scene.add(this.halo);
-      this.haloWarm = makeGlowSprite(0x9fe6ff, 0.09, 16);
-      this.haloWarm.position.set(14.2, -1.2, this.depthZ - 1.2);
+      this.haloWarm = makeGlowSprite(0x9fe6ff, 0.09, 18);
+      this.haloWarm.position.set(17.0, -1.4, this.depthZ - 1.2);
       scene.add(this.haloWarm);
 
       // 时钟阶段先彻底隐藏，等 girl.show() 再出现
@@ -255,6 +261,12 @@ export function createMeteorScene(ctx) {
       this.cloud.mesh.visible = true;
     }
 
+    beginMorph() {
+      if (this.morphing) return;
+      this.morphing = true;
+      this.morphT = 0;
+    }
+
     hide() {
       this.targetOpacity = 0;
     }
@@ -279,6 +291,20 @@ export function createMeteorScene(ctx) {
         return;
       }
 
+      if (this.morphing) {
+        this.morphT = Math.min(this.morphDuration, this.morphT + dt);
+        const mt = this.morphT / this.morphDuration;
+        this.imageMorph = 1 - easeOutCubic(mt);
+        if (mt > 0.42) {
+          this.targetOpacity = 1 - clamp((mt - 0.42) / 0.58, 0, 1);
+        }
+        if (mt >= 1) {
+          this.morphing = false;
+          this.active = false;
+          this.targetOpacity = 0;
+        }
+      }
+
       this.opacity = lerp(
         this.opacity,
         this.targetOpacity,
@@ -293,7 +319,8 @@ export function createMeteorScene(ctx) {
       this.haloWarm.material.opacity = this.opacity * 0.1;
       if (this.imageSprite) {
         this.imageSprite.visible = this.opacity > 0.01;
-        this.imageSprite.material.opacity = this.opacity * gp * this.imageDim;
+        this.imageSprite.material.opacity =
+          this.opacity * gp * this.imageDim * this.imageMorph;
         this.imageSprite.rotation.y = Math.sin(time * 0.28) * 0.05;
         this.imageSprite.rotation.x = Math.sin(time * 0.2 + 1.3) * 0.018;
       }
@@ -322,8 +349,32 @@ export function createMeteorScene(ctx) {
         const y = p.sy + (ty - p.sy) * e + p.arcY * wave;
         const z = p.sz + (tz - p.sz) * e + p.arcZ * wave;
 
+        let bx = 0;
+        let by = 0;
+        let bz = 0;
+        if (this.morphing) {
+          const mt = clamp(this.morphT / this.morphDuration, 0, 1);
+          const burst = Math.sin(Math.PI * mt) * 3.0;
+          const dx = tx - this.imageCenterX;
+          const dy = ty - this.imageCenterY;
+          const dist = Math.hypot(dx, dy) || 1;
+          bx = (dx / dist) * burst;
+          by = (dy / dist) * burst * 0.85;
+          bz = (Math.random() - 0.5) * burst * 0.9;
+        }
+
         const a = this.opacity * (0.72 + 0.28 * Math.sin(time * 2.1 + p.phase));
-        c.add(x, y, z, p.r * a, p.g * a, p.b * a, p.size, p.bright, p.glint);
+        c.add(
+          x + bx,
+          y + by,
+          z + bz,
+          p.r * a,
+          p.g * a,
+          p.b * a,
+          p.size,
+          p.bright,
+          p.glint,
+        );
       }
       c.end();
       c.setOpacity(1);
@@ -332,18 +383,18 @@ export function createMeteorScene(ctx) {
 
   // 女孩浮雕的冷主光 / 暖补光 / 冷轮廓光
   const girlKey = new THREE.DirectionalLight(0xd8edff, 2.4);
-  girlKey.position.set(8, 10, 14);
-  girlKey.target.position.set(14, -3, 0);
+  girlKey.position.set(10, 10, 14);
+  girlKey.target.position.set(16, -3, 0);
   scene.add(girlKey, girlKey.target);
 
   const girlFill = new THREE.DirectionalLight(0xffc98a, 0.9);
-  girlFill.position.set(30, -5, 10);
-  girlFill.target.position.set(14, -3, 0);
+  girlFill.position.set(32, -5, 10);
+  girlFill.target.position.set(16, -3, 0);
   scene.add(girlFill, girlFill.target);
 
   const girlRim = new THREE.DirectionalLight(0x8fc8ff, 1.7);
-  girlRim.position.set(32, 7, -12);
-  girlRim.target.position.set(14, -3, 0);
+  girlRim.position.set(34, 7, -12);
+  girlRim.target.position.set(16, -3, 0);
   scene.add(girlRim, girlRim.target);
 
   scene.add(new THREE.AmbientLight(0x4f628c, 1.35));
@@ -720,6 +771,7 @@ void main() {
   // 阶段 3 ~ 5：女孩与流星作为背景继续存在
   // ============================================================
   let girlRevealed = false;
+  let girlMorphStarted = false;
 
   function update(dt, time) {
     // ---- 阶段 1：时钟粒子缓缓消散 → 流星入场 ----
@@ -779,6 +831,13 @@ void main() {
             ? 0.08
             : 0.06;
       girl.imageDim = state.phase === PHASE.FLOWER_AND_FLOWER_TEXT ? 0.85 : 1.0;
+      if (
+        state.phase === PHASE.GIRL_TO_BUTTERFLY &&
+        !girlMorphStarted
+      ) {
+        girl.beginMorph();
+        girlMorphStarted = true;
+      }
       girl.update(dt, time);
       updateMeteorField(dt, density, time);
     }

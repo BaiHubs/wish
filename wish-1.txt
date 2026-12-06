@@ -1,12 +1,7 @@
-“你之前生成的女孩剪影太像平面简笔画了。请参考这张视觉参考图（脑海中的画面），彻底重构女孩模块。要求如下：
+空间轨道（3D 旋转轨迹）：不要画平面直线。请使用极坐标系（Polar Coordinates）或参数方程（Parametric Equations）。轨迹必须围绕时钟的中心点（centerX, centerY）进行螺旋式或同心圆式的旋转。引入 z 轴深度，让轨迹有从时钟背后穿过、再绕到前面的3D 环绕感（3D Orbital Rings）。
 
-形态与视角：我需要一个右侧脸（Right-facing profile）的女孩剪影。请放弃用简单线条绘制。你需要通过加载一张高清的、带有流动发丝和半透明流体的PNG蒙版图像（Alpha Mask）来实现。
+运动拖尾（Motion Trails & Ghosting）：核心是实现动态模糊/拖尾特效。每个轨迹点不能只是一个实心圆，需要记录过去 N 帧的位置，或者使用 canvas 的半透明底色覆盖（Fade Effect）配合 globalCompositeOperation = 'lighter'（叠加发光），形成具有速度线（Speed Lines）特征的渐隐长尾。
 
-材质融合（流体+粒子）：女孩的轮廓不能是实心的，她的发丝和脖颈部分应该像液态玻璃（Liquid Glass）或半透明丝绸（Translucent Silk）。请使用 Perlin Noise（柏林噪声） 或 流体模拟算法（Fluid Simulation） 让剪影的边缘产生波浪般的起伏。
+流体与粒子扰动（Fluid & Noise Distortion）：轨迹不能是完美的几何圆，必须加入柏林噪声（Perlin Noise）或正弦波（Sine Wave）扰动。让流线产生如丝绸、水波般的扭曲和拉伸感。
 
-粒子特效（星尘与雪花）：对加载的剪影蒙版进行边缘像素采样（Edge Pixel Sampling）。在采样点上生成高亮粒子（星尘 Stardust、雪花雪花状形状）。粒子需要沿剪影边缘发散、飘落，模拟图中的“碎裂/消散”效果。
-
-光影与色彩（发光与体积感）：女孩主体颜色采用渐变蓝紫调（Deep Blue to Violet），发丝边缘和高光处使用金粉（Golden Glitter）和高亮白（Pure White）。必须全局开启 globalCompositeOperation = 'lighter' 和 shadowBlur（辉光效果 Bloom Effect），体现强烈的体积光（Volumetric Lighting）。
-
-空间排版：将女孩放置在画面的左侧三分之一处（非对称构图），面朝右侧。给右侧留出大量空间用来展示繁花和蝴蝶飘散。
-
+颜色与辉光（Color & Bloom）：轨迹采用高亮青色（Cyan）、电光蓝（Electric Blue）和纯白的渐变。头部高亮，尾部透明。必须开启 shadowBlur（发光阴影）或编写 WebGL 的 Bloom 后处理特效，让轨迹边缘呈现霓虹发光效果。”

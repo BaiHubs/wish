@@ -76,28 +76,45 @@ export function createClockScene(ctx) {
     return mesh;
   }
 
-  function makeTextSprite(text, { size = 1.5, color = "#d9efff", opacity = 0.9 } = {}) {
+  function makeTextSprite(
+    text,
+    {
+      size = 1.95,
+      color = "#e8f8ff",
+      opacity = 0.94,
+      fontSize = 184,
+      weight = 700,
+      font = '"Cinzel","Times New Roman",Georgia,serif',
+    } = {},
+  ) {
     const c = document.createElement("canvas");
-    c.width = c.height = 256;
+    const S = 512;
+    c.width = c.height = S;
     const g = c.getContext("2d");
-    const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    grad.addColorStop(0, "rgba(120,210,255,0.28)");
-    grad.addColorStop(0.6, "rgba(90,160,255,0.06)");
+    const grad = g.createRadialGradient(S / 2, S / 2, 6, S / 2, S / 2, S / 2);
+    grad.addColorStop(0, "rgba(126,214,255,0.30)");
+    grad.addColorStop(0.55, "rgba(80,160,255,0.09)");
     grad.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = grad;
-    g.fillRect(0, 0, 256, 256);
+    g.fillRect(0, 0, S, S);
 
-    g.font = '600 132px "Segoe UI","Helvetica Neue",Arial,sans-serif';
+    g.font = `${weight} ${fontSize}px ${font}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.shadowColor = "rgba(118,214,255,0.95)";
-    g.shadowBlur = 26;
+    g.shadowColor = "rgba(116,214,255,0.95)";
+    g.shadowBlur = 38;
     g.fillStyle = color;
-    g.fillText(text, 128, 132);
+    g.fillText(text, S / 2, S / 2 + 4);
+    // 第二遍不加模糊，保留字形核心
     g.shadowBlur = 0;
+    g.globalAlpha = 0.62;
+    g.fillText(text, S / 2, S / 2 + 4);
+    g.globalAlpha = 1;
 
     const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
+    // 罗马数字使用 billboard，保证 45° 倾斜时仍然清晰可读
     const mat = new THREE.SpriteMaterial({
       map: tex,
       transparent: true,
@@ -148,15 +165,15 @@ export function createClockScene(ctx) {
     constructor() {
       this.group = new THREE.Group();
       this.group.position.set(-0.3, 0.35, 0);
-      // 轻微倾斜 + 透视，让粒子表盘不再是一张正面平面
-      this.group.rotation.set(-0.26, 0.18, -0.02);
+      // 略微朝左上，但整体更正面；Z 不滚转，罗马数字保持正立
+      this.group.rotation.set(-0.3, -0.3, 0);
       this.group.frustumCulled = false;
       scene.add(this.group);
 
       this.pointMeshes = [];
 
       // 背后的蓝色氛围光，让表盘从深空中浮出来
-      const halo = makeGlowSprite(0x3f8fe0, 0.16, 21);
+      const halo = makeGlowSprite(0x3f8fe0, 0.22, 22);
       halo.position.set(0, 0, -0.6);
       this.group.add(halo);
 
@@ -232,7 +249,31 @@ export function createClockScene(ctx) {
       bezelBack.position.z = -0.18;
       this.group.add(bezelBack);
 
+      // 参考图中的多层刻线与发光内圈
+      const addRing = (inner, outer, color, opacity, z) => {
+        const m = new THREE.Mesh(
+          new THREE.RingGeometry(inner, outer, 180, 1),
+          new THREE.MeshBasicMaterial({
+            color,
+            transparent: true,
+            opacity,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          }),
+        );
+        m.position.z = z;
+        this.group.add(m);
+        return m;
+      };
+      addRing(5.60, 5.67, 0x4f8fd8, 0.13, -0.02);
+      addRing(5.82, 5.84, 0x9fe8ff, 0.1, 0.02);
+      addRing(6.03, 6.10, 0x2f5f9f, 0.1, -0.05);
+      addRing(6.78, 6.82, 0x7fc8ff, 0.16, -0.1);
+
       this.orbit = this._buildOrbit();
+      this.starTrail = this._buildStarTrail();
+      this.starRiver = this._buildStarRiver();
 
       this.hourPivot = new THREE.Group();
       this.minPivot = new THREE.Group();
@@ -276,6 +317,23 @@ export function createClockScene(ctx) {
           glint: i < 4 ? 1 : 0,
         });
       }
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * TAU;
+        for (let j = 0; j < 3; j++) {
+          const rr = 0.28 + j * 0.11;
+          hubItems.push({
+            x: Math.cos(a) * rr,
+            y: Math.sin(a) * rr,
+            z: 0.09,
+            r: 0.95,
+            g: 0.86,
+            b: 0.58,
+            size: 0.12 + j * 0.04,
+            bright: 1.15,
+            glint: j === 2 ? 1 : 0,
+          });
+        }
+      }
       this.hub = makeLocalCloud(hubItems, 1);
       this.group.add(this.hub);
       this.pointMeshes.push(this.hub);
@@ -283,20 +341,46 @@ export function createClockScene(ctx) {
       this.hubGlow.position.set(0, 0, 0.1);
       this.group.add(this.hubGlow);
 
-      // 数字刻度：12 / 3 / 6 / 9
-      const labels = [
-        ["12", 0, 1, 1.25],
-        ["3", 1, 0, 0.95],
-        ["6", 0, -1, 0.95],
-        ["9", -1, 0, 0.95],
+      // 中心双层金/蓝环，参照钟表的机械花心
+      const hubRingDefs = [
+        [0.34, 0.41, 0xffd27a, 0.5, 0.1],
+        [0.66, 0.7, 0x7fe2ff, 0.34, 0.09],
       ];
-      for (const [txt, dx, dy, sc] of labels) {
-        const sp = makeTextSprite(txt, {
-          size: sc,
-          color: "#cfeeff",
-          opacity: 0.82,
+      for (const [ri, ro, color, opacity, z] of hubRingDefs) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(ri, ro, 64, 1),
+          new THREE.MeshBasicMaterial({
+            color,
+            transparent: true,
+            opacity,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          }),
+        );
+        ring.position.z = z;
+        this.group.add(ring);
+      }
+
+      // 罗马数字刻度 I–XII
+      const roman = [
+        "XII", "I", "II", "III", "IV", "V",
+        "VI", "VII", "VIII", "IX", "X", "XI",
+      ];
+      const labelRadius = 4.3;
+      for (let i = 0; i < 12; i++) {
+        const a = Math.PI / 2 - (i / 12) * TAU;
+        const major = i % 3 === 0;
+        const sp = makeTextSprite(roman[i], {
+          size: major ? 2.12 : 1.94,
+          color: major ? "#f2fbff" : "#dff4ff",
+          opacity: 0.94,
         });
-        sp.position.set(dx * 4.65, dy * 4.35, 0.02);
+        sp.position.set(
+          Math.cos(a) * labelRadius,
+          Math.sin(a) * labelRadius,
+          0.035,
+        );
         this.group.add(sp);
       }
 
@@ -412,6 +496,55 @@ export function createClockScene(ctx) {
         }
       }
 
+      // 外圈发光铆钉：12 颗主钉 + 60 颗细珠
+      for (let i = 0; i < 12; i++) {
+        const a = Math.PI / 2 - (i / 12) * TAU;
+        const major = i % 3 === 0;
+        for (let k = 0; k < 5; k++) {
+          const rr = R + 0.02 + (k - 2) * 0.035;
+          const b = 0.9 + Math.random() * 0.1;
+          add(
+            Math.cos(a) * rr,
+            Math.sin(a) * rr,
+            0.045,
+            (major ? 0.8 : 0.55) * b,
+            (major ? 0.95 : 0.75) * b,
+            1.0 * b,
+            (major ? 0.3 : 0.2) + Math.random() * 0.1,
+            1.05,
+            k === 2 ? 1 : 0,
+          );
+        }
+      }
+      for (let i = 0; i < 60; i++) {
+        const a = Math.PI / 2 - (i / 60) * TAU;
+        const b = 0.35 + Math.random() * 0.3;
+        add(
+          Math.cos(a) * 6.18,
+          Math.sin(a) * 6.18,
+          0.02,
+          0.4 * b,
+          0.66 * b,
+          1.0 * b,
+          0.08 + Math.random() * 0.04,
+          0.6,
+        );
+      }
+      for (let i = 0; i < 120; i++) {
+        const a = (i / 120) * TAU;
+        const b = 0.22 + Math.random() * 0.22;
+        add(
+          Math.cos(a) * 5.68,
+          Math.sin(a) * 5.68,
+          0.01,
+          0.32 * b,
+          0.55 * b,
+          0.95 * b,
+          0.06,
+          0.5,
+        );
+      }
+
       // 12 道极淡的能量射线
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * TAU;
@@ -447,24 +580,101 @@ export function createClockScene(ctx) {
         { from: 4.5, to: 5.55, rr: R + 0.55, color: [1.0, 0.72, 0.42] },
       ];
       for (const arc of arcs) {
-        const n = 90;
+        const n = 120;
         for (let i = 0; i < n; i++) {
           const f = i / (n - 1);
           const a = arc.from + (arc.to - arc.from) * f;
-          const b = 0.25 + 0.55 * Math.sin(f * Math.PI);
+          const rr = arc.rr + Math.sin(f * 9 + arc.from) * 0.07;
+          const head = Math.max(0, (f - 0.72) / 0.28);
+          const b = 0.1 + 0.9 * Math.pow(f, 2.4);
           items.push({
-            x: Math.cos(a) * arc.rr,
-            y: Math.sin(a) * arc.rr,
-            z: 0,
-            r: arc.color[0] * b,
-            g: arc.color[1] * b,
-            b: arc.color[2] * b,
-            size: 0.09 + 0.05 * Math.sin(f * Math.PI),
-            bright: 0.7,
-            glint: i > n - 4 ? 1 : 0,
+            x: Math.cos(a) * rr,
+            y: Math.sin(a) * rr,
+            z: Math.sin(f * 6.5 + arc.from) * 0.18,
+            r: arc.color[0] * b + head * 0.32,
+            g: arc.color[1] * b + head * 0.32,
+            b: arc.color[2] * b + head * 0.36,
+            size: 0.06 + 0.055 * Math.sin(f * Math.PI) + head * 0.05,
+            bright: 0.7 + 0.3 * f,
+            glint: f > 0.94 ? 1 : 0,
           });
         }
       }
+      // 外围蓝色旋涡：参考图的蓝色能量弧
+      const swirls = [
+        { a0: 0.18, turns: 1.28, r0: R + 0.95, r1: R + 2.3, c: [0.22, 0.55, 1.0] },
+        { a0: 2.05, turns: 1.08, r0: R + 1.1, r1: R + 2.55, c: [0.18, 0.76, 1.0] },
+        { a0: 4.1, turns: 0.94, r0: R + 0.82, r1: R + 2.05, c: [0.45, 0.5, 1.0] },
+      ];
+      for (const sw of swirls) {
+        const n = 150;
+        for (let i = 0; i < n; i++) {
+          const f = i / (n - 1);
+          const a = sw.a0 + f * sw.turns;
+          const rr =
+            sw.r0 +
+            (sw.r1 - sw.r0) * f +
+            Math.sin(f * 8 + sw.a0) * 0.08;
+          const head = Math.pow(f, 2.2);
+          const b = 0.08 + 0.82 * head;
+          items.push({
+            x: Math.cos(a) * rr,
+            y: Math.sin(a) * rr,
+            z: (f - 0.5) * 0.5 + Math.sin(f * 6 + sw.a0) * 0.25,
+            r: sw.c[0] * b + head * 0.25,
+            g: sw.c[1] * b + head * 0.25,
+            b: sw.c[2] * b + head * 0.3,
+            size: 0.05 + 0.06 * Math.sin(f * Math.PI) + head * 0.07,
+            bright: 0.75 + 0.35 * f,
+            glint: f > 0.94 ? 1 : 0,
+          });
+        }
+      }
+      // 3D 轨道环：Z 轴起伏 + 青蓝白渐变 + 亮头
+      const orbitalRings = [
+        { r: R + 1.25, zAmp: 0.9, phase: 0.4, c: [0.35, 0.82, 1.0] },
+        { r: R + 1.75, zAmp: 1.25, phase: 2.2, c: [0.18, 0.55, 1.0] },
+      ];
+      for (const ring of orbitalRings) {
+        const n = 260;
+        for (let i = 0; i < n; i++) {
+          const f = i / (n - 1);
+          const a = f * TAU;
+          const head = Math.pow(f, 3.4);
+          const b = 0.06 + 0.84 * head;
+          const rr = ring.r + Math.sin(a * 3 + ring.phase) * 0.07;
+          items.push({
+            x: Math.cos(a) * rr,
+            y: Math.sin(a) * rr,
+            z: Math.sin(a * 2 + ring.phase) * ring.zAmp,
+            r: ring.c[0] * b + head * 0.26,
+            g: ring.c[1] * b + head * 0.26,
+            b: ring.c[2] * b + head * 0.32,
+            size: 0.045 + head * 0.08 + 0.025 * Math.sin(f * Math.PI),
+            bright: 0.72 + 0.35 * f,
+            glint: head > 0.94 ? 1 : 0,
+          });
+        }
+      }
+
+      // 外围大星芒
+      for (let i = 0; i < 22; i++) {
+        const a = Math.random() * TAU;
+        const rr = R + 1.2 + Math.random() * 2.0;
+        const b = 0.5 + Math.random() * 0.5;
+        items.push({
+          x: Math.cos(a) * rr,
+          y: Math.sin(a) * rr,
+          z: (Math.random() - 0.5) * 1.4,
+          r: 0.62 * b,
+          g: 0.82 * b,
+          b: 1.0 * b,
+          size: 0.16 + Math.random() * 0.14,
+          bright: 1.0,
+          glint: 1,
+        });
+      }
+
       // 环绕表盘的漂浮星尘
       for (let i = 0; i < 220; i++) {
         const a = Math.random() * TAU;
@@ -488,6 +698,231 @@ export function createClockScene(ctx) {
       this.group.add(group);
       this._orbitMesh = mesh;
       return group;
+    }
+
+    _buildStarTrail() {
+      const N = 190;
+      const items = [];
+      const cHead = new THREE.Color(1.0, 1.0, 1.0);
+      const cMid = new THREE.Color(0.12, 0.82, 1.0);
+      const cTail = new THREE.Color(0.05, 0.24, 0.9);
+      const col = new THREE.Color();
+      for (let i = 0; i < N; i++) {
+        const u = i / (N - 1);
+        if (u < 0.45) {
+          col.copy(cHead).lerp(cMid, u / 0.45);
+        } else {
+          col.copy(cMid).lerp(cTail, (u - 0.45) / 0.55);
+        }
+        const fade = 1 - u;
+        items.push({
+          x: 0,
+          y: 0,
+          z: 0,
+          r: col.r,
+          g: col.g,
+          b: col.b,
+          size: 0.045 + Math.pow(fade, 1.7) * 0.24,
+          bright: 0.55 + fade * 0.65,
+          glint: i === 0 || (i < 70 && i % 18 === 0) ? 1 : 0,
+        });
+      }
+      const mesh = makeLocalCloud(items, 1.15);
+      this.group.add(mesh);
+      this.pointMeshes.push(mesh);
+
+      const head = makeGlowSprite(0xeaffff, 0.95, 1.55);
+      this.group.add(head);
+
+      this._trailMesh = mesh;
+      this._trailItems = items;
+      this._trailHead = head;
+      this._trailPhase = 0.4;
+      return { mesh, items };
+    }
+
+    _updateStarTrail(dt, time) {
+      const mesh = this._trailMesh;
+      if (!mesh) return;
+      this._trailPhase += dt * 0.34;
+      const pos = mesh.geometry.attributes.position;
+      const N = this._trailItems.length;
+      let hx = 0;
+      let hy = 0;
+      let hz = 0;
+      for (let i = 0; i < N; i++) {
+        const u = i / (N - 1);
+        // 水平椭圆弧：横向环绕时钟，只保留轻微 Z 起伏
+        const a =
+          this._trailPhase -
+          u * 4.7 +
+          Math.sin(time * 0.22 + u * 8.5) * 0.035;
+        const rx =
+          R +
+          2.05 +
+          Math.sin(a * 2.0 + u * 4.0) * 0.07 +
+          Math.sin(time * 0.45 + u * 5.0) * 0.03;
+        const ry =
+          R +
+          0.82 +
+          Math.sin(a * 1.5 + u * 5.0) * 0.05;
+        const z =
+          Math.sin(a * 2.2 + u * 3.0) * 0.36 +
+          0.18 +
+          Math.cos(time * 0.3 + u * 6.0) * 0.05;
+        const x = Math.cos(a) * rx;
+        const y = Math.sin(a) * ry + 0.12;
+        pos.setXYZ(i, x, y, z);
+        if (i === 0) {
+          hx = x;
+          hy = y;
+          hz = z;
+        }
+      }
+      pos.needsUpdate = true;
+      if (this._trailHead) {
+        this._trailHead.position.set(hx, hy, hz + 0.12);
+        this._trailHead.material.opacity =
+          0.8 + 0.2 * Math.sin(time * 4.2);
+        this._trailHead.scale.setScalar(1.3 + 0.28 * Math.sin(time * 3.4));
+      }
+    }
+
+    _buildStarRiver() {
+      const items = [];
+      const add = (x, y, z, r, g, b, size, bright, glint, extra) => {
+        items.push({
+          x, y, z, r, g, b, size, bright, glint,
+          bY: y,
+          bZ: z,
+          phase: Math.random() * TAU,
+          speed: extra.speed,
+          amp: extra.amp,
+          freq: extra.freq,
+          wave: extra.wave,
+          x0: x,
+        });
+      };
+      const cyan = new THREE.Color(0.18, 0.82, 1.0);
+      const blue = new THREE.Color(0.08, 0.36, 1.0);
+      const white = new THREE.Color(0.88, 0.98, 1.0);
+      const gold = new THREE.Color(1.0, 0.84, 0.5);
+
+      // 宽星带的底层微尘
+      for (let i = 0; i < 760; i++) {
+        const x = -14 + Math.random() * 28;
+        const y = -7.35 + (Math.random() - 0.5) * 2.5;
+        const z = (Math.random() - 0.5) * 0.22;
+        const b = 0.22 + Math.random() * 0.65;
+        const c = cyan.clone().lerp(blue, Math.random() * 0.7);
+        add(
+          x, y, z,
+          c.r * b, c.g * b, c.b * b,
+          0.035 + Math.random() * 0.075,
+          0.45 + Math.random() * 0.55,
+          Math.random() < 0.025 ? 1 : 0,
+          {
+            speed: 0.1 + Math.random() * 0.28,
+            amp: 0.16 + Math.random() * 0.42,
+            freq: 0.25 + Math.random() * 0.55,
+            wave: 0.4 + Math.random() * 0.7,
+          },
+        );
+      }
+
+      // 三条横向流线，形成“时间长河”的流向
+      const streams = [
+        { y: -7.55, amp: 0.35, color: cyan, n: 180, speed: 0.28, freq: 0.55 },
+        { y: -6.95, amp: 0.55, color: blue, n: 150, speed: 0.2, freq: 0.4 },
+        { y: -8.0, amp: 0.42, color: white, n: 120, speed: 0.34, freq: 0.62 },
+      ];
+      for (const st of streams) {
+        for (let i = 0; i < st.n; i++) {
+          const x = -14 + (i / (st.n - 1)) * 28;
+          const y = st.y + Math.sin(x * st.freq) * st.amp;
+          const z = -0.02 + Math.sin(x * 0.4) * 0.04;
+          const b = 0.45 + Math.random() * 0.55;
+          add(
+            x, y, z,
+            st.color.r * b, st.color.g * b, st.color.b * b,
+            0.06 + Math.random() * 0.08,
+            0.85 + Math.random() * 0.35,
+            i % 24 === 0 ? 1 : 0,
+            {
+              speed: st.speed + (Math.random() - 0.5) * 0.04,
+              amp: st.amp,
+              freq: st.freq,
+              wave: 0.5,
+            },
+          );
+        }
+      }
+
+      // 星河里较大的星芒
+      for (let i = 0; i < 34; i++) {
+        const x = -13 + Math.random() * 26;
+        const y = -7.35 + (Math.random() - 0.5) * 2.3;
+        const c = Math.random() < 0.16 ? gold : white;
+        const b = 0.7 + Math.random() * 0.5;
+        add(
+          x, y, (Math.random() - 0.5) * 0.2,
+          c.r * b, c.g * b, c.b * b,
+          0.16 + Math.random() * 0.14,
+          1.1,
+          1,
+          {
+            speed: 0.1 + Math.random() * 0.25,
+            amp: 0.2 + Math.random() * 0.4,
+            freq: 0.35 + Math.random() * 0.4,
+            wave: 0.6,
+          },
+        );
+      }
+
+      const mesh = makeLocalCloud(items, 1.38);
+      this.group.add(mesh);
+      this.pointMeshes.push(mesh);
+
+      // 柔和的蓝色河流光雾，让星带从背景星空中浮出来
+      const riverGlows = [];
+      for (let i = 0; i < 26; i++) {
+        const x = -13.5 + Math.random() * 27;
+        const y = -7.35 + (Math.random() - 0.5) * 1.9;
+        const color = i % 5 === 0 ? 0x9fe8ff : 0x2f7fff;
+        const glow = makeGlowSprite(
+          color,
+          0.028 + Math.random() * 0.022,
+          3.0 + Math.random() * 2.2,
+        );
+        glow.position.set(x, y, -0.18);
+        this.group.add(glow);
+        riverGlows.push(glow);
+      }
+      this._riverGlows = riverGlows;
+      this._riverMesh = mesh;
+      this._riverItems = items;
+      this._riverT = 0;
+      return { mesh, items };
+    }
+
+    _updateStarRiver(dt, time) {
+      const mesh = this._riverMesh;
+      if (!mesh) return;
+      this._riverT += dt;
+      const pos = mesh.geometry.attributes.position;
+      const items = this._riverItems;
+      const t = this._riverT;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const x = ((it.x0 + t * it.speed + 14) % 28) - 14;
+        const y =
+          it.bY +
+          Math.sin(x * it.freq + t * it.wave + it.phase) * it.amp +
+          Math.sin(x * 0.18 + t * 0.2 + it.phase * 0.7) * 0.08;
+        const z = it.bZ + Math.sin(x * 0.5 + t * 0.5 + it.phase) * 0.035;
+        pos.setXYZ(i, x, y, z);
+      }
+      pos.needsUpdate = true;
     }
 
     _buildHand(len, width, color, sizeMul) {
@@ -517,6 +952,56 @@ export function createClockScene(ctx) {
           });
         }
       }
+      // 中心链状高光
+      for (let i = 0; i < 14; i++) {
+        const f = i / 13;
+        const rr = start + (len - start) * f;
+        items.push({
+          x: 0,
+          y: rr,
+          z: 0.075,
+          r: color[0],
+          g: color[1],
+          b: color[2],
+          size: (0.14 + 0.07 * f) * sizeMul,
+          bright: 1.2,
+          glint: i % 4 === 0 ? 1 : 0,
+        });
+      }
+      // 两侧细链
+      for (let i = 0; i < 10; i++) {
+        const f = i / 9;
+        const rr = start + (len - start) * f;
+        const halfW = width * (0.8 - f * 0.55);
+        for (const side of [-1, 1]) {
+          items.push({
+            x: side * halfW,
+            y: rr,
+            z: 0.06,
+            r: color[0] * 0.8,
+            g: color[1] * 0.8,
+            b: color[2] * 0.8,
+            size: 0.055 * sizeMul,
+            bright: 0.8,
+          });
+        }
+      }
+      // 配重尾
+      for (let i = 0; i < 6; i++) {
+        const rr = start - (i / 5) * 0.55;
+        items.push({
+          x: 0,
+          y: rr,
+          z: 0.05,
+          r: color[0] * 0.72,
+          g: color[1] * 0.72,
+          b: color[2] * 0.72,
+          size: (0.09 + i * 0.012) * sizeMul,
+          bright: 0.8,
+          glint: i === 5 ? 1 : 0,
+        });
+      }
+
       // 尖端亮点
       for (let k = 0; k < 3; k++) {
         items.push({
@@ -584,7 +1069,7 @@ export function createClockScene(ctx) {
       this.minPivot.rotation.z = -minAngle;
       this.hourPivot.rotation.z = -hourAngle;
 
-      this.group.scale.setScalar(1.06 + Math.sin(p * Math.PI) * 0.03);
+      this.group.scale.setScalar(1.16 + Math.sin(p * Math.PI) * 0.03);
       this.hubGlow.scale.setScalar(1.8 + 0.28 * Math.sin(time * 4.2));
       this.tipSec.scale.setScalar(1.2 + 0.25 * Math.sin(time * 8));
 
@@ -624,6 +1109,8 @@ export function createClockScene(ctx) {
     update(dt, time) {
       this.orbit.rotation.z += dt * 0.06;
       this._orbitMesh.material.uniforms.uTime.value = time;
+      this._updateStarTrail(dt, time);
+      this._updateStarRiver(dt, time);
     }
 
     // 收集当前所有可见粒子的世界坐标与颜色，供撕裂消散使用

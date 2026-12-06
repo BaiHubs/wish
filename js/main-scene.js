@@ -1052,7 +1052,7 @@ const assets = {
     sampleTextPoints(t, CONFIG.text.worldWidth, CONFIG.text.counts[i]),
   ),
   textGlow: TEXT_GLOWS,
-  flower: sampleFlowerPoints(11500),
+  flower: sampleFlowerPoints(12500),
   butterfly: sampleButterflyPoints(5400, 9.6),
   butterflySmall: sampleButterflyPoints(2800, 4.4),
 };

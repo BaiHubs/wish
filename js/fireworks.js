@@ -12,16 +12,16 @@ export function createFireworkScene(ctx) {
   } = ctx.fx;
 
   const TAU = Math.PI * 2;
-  const TRAIL_MAX = 6;
+  const TRAIL_MAX = 10;
 
   // ============================================================
   // 对象池：预分配粒子，动画循环中只 acquire / release
   // ============================================================
   const FW = {
-    poolSize: 4200,
-    rocketPool: 16,
-    gravity: 2.9,
-    airResistance: 0.965,
+    poolSize: 12000,
+    rocketPool: 24,
+    gravity: 3.15,
+    airResistance: 0.967,
   };
 
   class ParticlePool {
@@ -48,6 +48,10 @@ export function createFireworkScene(ctx) {
           spark: false,
           glint: 0,
           long: false,
+          twPhase: Math.random() * TAU,
+          twSpeed: 3 + Math.random() * 8,
+          crackle: false,
+          crackled: false,
           hist: new Float32Array(TRAIL_MAX * 3),
           head: 0,
           count: 0,
@@ -108,6 +112,10 @@ export function createFireworkScene(ctx) {
     p.spark = !!spark;
     p.glint = glint || 0;
     p.long = !!long;
+    p.twPhase = Math.random() * TAU;
+    p.twSpeed = 3 + Math.random() * 8;
+    p.crackle = !!spark && Math.random() < 0.38;
+    p.crackled = false;
     p.hist[0] = x;
     p.hist[1] = y;
     p.hist[2] = z;
@@ -168,7 +176,7 @@ export function createFireworkScene(ctx) {
   // 爆散中心的大团柔光（对象池复用）
   // ============================================================
   const glowPool = [];
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 28; i++) {
     const sp = makeGlowSprite(0xffffff, 0, 3);
     sp.visible = false;
     scene.add(sp);
@@ -198,11 +206,61 @@ export function createFireworkScene(ctx) {
       if (!g.active) continue;
       g.age += dt;
       const f = clamp(g.age / g.duration, 0, 1);
-      g.sp.scale.setScalar((3 + f * 30) * g.power);
-      g.sp.material.opacity = 0.95 * Math.pow(1 - f, 2.0);
+      g.sp.scale.setScalar((4 + f * 58) * g.power);
+      g.sp.material.opacity = 1.0 * Math.pow(1 - f, 2.0);
       if (f >= 1) {
         g.active = false;
         g.sp.visible = false;
+      }
+    }
+  }
+
+  // 冲击波：比粒子环更快的一圈透明光环
+  const shockPool = [];
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(0.94, 1.0, 64, 1),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    m.visible = false;
+    scene.add(m);
+    shockPool.push({ mesh: m, age: 0, duration: 0.62, active: false, power: 1 });
+  }
+
+  function shockAt(x, y, z, color) {
+    for (const sh of shockPool) {
+      if (sh.active) continue;
+      sh.active = true;
+      sh.age = 0;
+      sh.duration = 0.42 + Math.random() * 0.12;
+      sh.power = 0.9 + Math.random() * 0.5;
+      sh.mesh.position.set(x, y, z);
+      sh.mesh.material.color.setRGB(color.r, color.g, color.b);
+      sh.mesh.material.opacity = 0;
+      sh.mesh.scale.setScalar(0.5);
+      sh.mesh.rotation.z = Math.random() * TAU;
+      sh.mesh.visible = true;
+      return;
+    }
+  }
+
+  function updateShocks(dt) {
+    for (const sh of shockPool) {
+      if (!sh.active) continue;
+      sh.age += dt;
+      const f = clamp(sh.age / sh.duration, 0, 1);
+      sh.mesh.scale.setScalar((0.5 + f * 9) * sh.power);
+      sh.mesh.material.opacity = 0.22 * Math.pow(1 - f, 2.4);
+      if (f >= 1) {
+        sh.active = false;
+        sh.mesh.visible = false;
       }
     }
   }
@@ -215,7 +273,7 @@ export function createFireworkScene(ctx) {
   class Firework {
     constructor() {
       this.active = false;
-      this.hist = new Float32Array(14 * 3);
+      this.hist = new Float32Array(24 * 3);
       this.head = 0;
       this.count = 0;
       this.pos = new THREE.Vector3();
@@ -230,16 +288,16 @@ export function createFireworkScene(ctx) {
       this.active = true;
       this.exploded = false;
       this.progress = 0;
-      this.duration = 0.9 + Math.random() * 0.5;
+      this.duration = 1.0 + Math.random() * 0.5;
       this.start.set(
-        (Math.random() - 0.5) * 24,
-        -16.5,
-        (Math.random() - 0.5) * 8,
+        (Math.random() - 0.5) * 28,
+        -17.5,
+        (Math.random() - 0.5) * 9,
       );
       this.target.set(
-        this.start.x + (Math.random() - 0.5) * 10,
-        4 + Math.random() * 8,
-        (Math.random() - 0.5) * 4,
+        this.start.x + (Math.random() - 0.5) * 12,
+        5 + Math.random() * 9,
+        (Math.random() - 0.5) * 5,
       );
       const patternRoll = Math.random();
       this.pattern =
@@ -268,8 +326,8 @@ export function createFireworkScene(ctx) {
       this.hist[i3] = this.pos.x;
       this.hist[i3 + 1] = this.pos.y;
       this.hist[i3 + 2] = this.pos.z;
-      this.head = (this.head + 1) % 14;
-      this.count = Math.min(14, this.count + 1);
+      this.head = (this.head + 1) % 24;
+      this.count = Math.min(24, this.count + 1);
     }
 
     update(dt) {
@@ -281,7 +339,7 @@ export function createFireworkScene(ctx) {
 
       // 升空时抖落的火星
       this.sparkTimer += dt;
-      if (this.sparkTimer > 0.04) {
+      if (this.sparkTimer > 0.028) {
         this.sparkTimer = 0;
         const c = jitterColor(this.c1, 0.1);
         spawnParticle(
@@ -317,24 +375,27 @@ export function createFireworkScene(ctx) {
     const pattern = r.pattern;
     const baseCount =
       pattern === "chrysanthemum"
-        ? 380
+        ? 650
         : pattern === "double"
-          ? 330
+          ? 570
           : pattern === "palm"
-            ? 300
-            : 310;
-    const count = baseCount + ((Math.random() * 70) | 0);
+            ? 530
+            : pattern === "ring"
+              ? 600
+              : 620;
+    const count = baseCount + ((Math.random() * 160) | 0);
     const power =
-      pattern === "double" ? 8.6 + Math.random() * 3.0 : 7.8 + Math.random() * 3.8;
+      pattern === "double" ? 15.5 + Math.random() * 4.2 : 13.5 + Math.random() * 5.5;
     const long = pattern === "willow" || pattern === "chrysanthemum";
 
     flashAt(r.target.x, r.target.y, r.target.z, c1);
+    shockAt(r.target.x, r.target.y, r.target.z, c1);
 
     // 冲击环：一圈迅速铺开的白色光点
-    const ringN = 120;
+    const ringN = 220;
     for (let i = 0; i < ringN; i++) {
       const a = (i / ringN) * TAU + Math.random() * 0.03;
-      const sp = 10 + Math.random() * 3.2;
+      const sp = 17 + Math.random() * 5.5;
       const c = jitterColor(
         { r: 0.95, g: 0.98, b: 1.0 },
         0.05,
@@ -348,7 +409,7 @@ export function createFireworkScene(ctx) {
         (Math.random() - 0.5) * 0.6,
         1,
         1.2 + Math.random() * 0.3,
-        0.26 + Math.random() * 0.12,
+        0.36 + Math.random() * 0.16,
         1.0,
         c,
         true,
@@ -358,9 +419,9 @@ export function createFireworkScene(ctx) {
     }
 
     // 中心白核
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 20; i++) {
       const dir = randomUnitVector();
-      const sp = 1.2 + Math.random() * 1.8;
+      const sp = 1.5 + Math.random() * 2.4;
       spawnParticle(
         r.target.x,
         r.target.y,
@@ -370,7 +431,7 @@ export function createFireworkScene(ctx) {
         dir.z * sp,
         1,
         0.9,
-        0.28 + Math.random() * 0.15,
+        0.36 + Math.random() * 0.2,
         1.0,
         WHITE,
         false,
@@ -379,7 +440,7 @@ export function createFireworkScene(ctx) {
       );
     }
 
-    const armCount = 18;
+    const armCount = 22;
     const armBase = Math.random() * TAU;
     for (let i = 0; i < count; i++) {
       let dx, dy, dz, speed;
@@ -426,7 +487,7 @@ export function createFireworkScene(ctx) {
 
       const spark = Math.random() < 0.18;
       const glint = Math.random() < (spark ? 0.25 : 0.04) ? 1 : 0;
-      const lifeDecay = long ? 0.3 + Math.random() * 0.16 : 0.4 + Math.random() * 0.24;
+      const lifeDecay = long ? 0.27 + Math.random() * 0.14 : 0.36 + Math.random() * 0.2;
       spawnParticle(
         r.target.x,
         r.target.y,
@@ -436,8 +497,8 @@ export function createFireworkScene(ctx) {
         dz * speed,
         1,
         lifeDecay,
-        (0.3 + Math.random() * 0.26) * (spark ? 1.35 : 1),
-        0.8 + Math.random() * 0.4,
+        (0.44 + Math.random() * 0.34) * (spark ? 1.4 : 1),
+        0.85 + Math.random() * 0.35,
         jitterColor(color, 0.06),
         spark,
         glint,
@@ -456,8 +517,8 @@ export function createFireworkScene(ctx) {
   // ============================================================
   // 烟花渲染
   // ============================================================
-  const fwCloud = new GlowCloud(30000, 1.0, 1.0);
-  const rocketCloud = new GlowCloud(3200, 1.0, 1.0);
+  const fwCloud = new GlowCloud(160000, 1.0, 1.0);
+  const rocketCloud = new GlowCloud(6000, 1.0, 1.0);
 
   function renderRockets(time) {
     rocketCloud.begin();
@@ -465,7 +526,7 @@ export function createFireworkScene(ctx) {
       if (!r.active || r.exploded) continue;
       const n = r.count;
       for (let k = 0; k < n; k++) {
-        const idx = (r.head - 1 - k + 14 * 2) % 14;
+        const idx = (r.head - 1 - k + 24 * 2) % 24;
         const i3 = idx * 3;
         const f = 1 - k / Math.max(1, n);
         const b = f * f * 0.85;
@@ -520,22 +581,30 @@ export function createFireworkScene(ctx) {
       const baseB =
         Math.pow(a, p.long ? 0.72 : 0.62) * p.bright;
       const sparkle = p.spark
-        ? 0.62 + 0.38 * Math.sin(p.x * 17 + p.y * 19 + a * 46 + time * 9)
+        ? 0.56 +
+          0.44 *
+            Math.sin(
+              p.x * 17 + p.y * 19 + a * 46 + time * p.twSpeed + p.twPhase,
+            )
         : 1;
+      const ember = p.spark ? Math.pow(1 - a, 2.1) : 0;
+      const cr = Math.min(1, p.r + ember * 0.38);
+      const cg = Math.min(1, p.g + ember * 0.12);
+      const cb = Math.min(1, p.b - ember * 0.1);
 
       for (let k = 0; k < n; k++) {
         const idx = (p.head - 1 - k + TRAIL_MAX * 2) % TRAIL_MAX;
         const i3 = idx * 3;
-        const fade = Math.pow(1 - k / n, 1.5);
+        const fade = Math.pow(1 - k / n, 1.3);
         const b = baseB * fade * sparkle;
         if (b <= 0.002) continue;
         fwCloud.add(
           p.hist[i3],
           p.hist[i3 + 1],
           p.hist[i3 + 2],
-          p.r * b,
-          p.g * b,
-          p.b * b,
+          cr * b,
+          cg * b,
+          cb * b,
           p.size * (1 - k * 0.07),
           0.92,
           k === 0 ? p.glint : 0,
@@ -569,6 +638,30 @@ export function createFireworkScene(ctx) {
       p.vy = p.vy * ar - (p.long ? FW.gravity * 0.72 : FW.gravity) * dt;
       p.life -= p.decay * dt;
 
+      if (p.life <= 0.24 && p.crackle && !p.crackled) {
+        p.crackled = true;
+        for (let k = 0; k < 2; k++) {
+          const c = jitterColor({ r: 1, g: 0.72, b: 0.35 }, 0.12);
+          const child = spawnParticle(
+            p.x,
+            p.y,
+            p.z,
+            (Math.random() - 0.5) * 1.3,
+            (Math.random() - 0.5) * 1.3 + 0.2,
+            (Math.random() - 0.5) * 1.0,
+            0.55,
+            1.4 + Math.random() * 0.7,
+            0.08 + Math.random() * 0.06,
+            0.65,
+            c,
+            true,
+            Math.random() < 0.3 ? 1 : 0,
+            false,
+          );
+          if (child) child.crackle = false;
+        }
+      }
+
       const i3 = p.head * 3;
       p.hist[i3] = p.x;
       p.hist[i3 + 1] = p.y;
@@ -593,11 +686,12 @@ export function createFireworkScene(ctx) {
     if (spawnTimer >= spawnGap) {
       spawnTimer = 0;
       spawnRocket();
-      if (Math.random() < 0.22) spawnRocket();
+      if (Math.random() < 0.3) spawnRocket();
     }
     for (const r of rockets) r.update(dt);
     updateParticles(dt);
     updateGlows(dt);
+    updateShocks(dt);
     renderRockets(time);
     renderParticles(time);
   }

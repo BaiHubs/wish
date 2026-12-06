@@ -14,7 +14,7 @@ export function sampleFlowerPoints(count = 4200) {
     {
       petals: 6,
       rot: 0,
-      R: 9.8,
+      R: 10.2,
       w: 0.74,
       z: 0,
       share: 0.5,
@@ -23,7 +23,7 @@ export function sampleFlowerPoints(count = 4200) {
     {
       petals: 6,
       rot: Math.PI / 6,
-      R: 7.25,
+      R: 7.55,
       w: 0.64,
       z: 0.18,
       share: 0.29,
@@ -32,7 +32,7 @@ export function sampleFlowerPoints(count = 4200) {
     {
       petals: 5,
       rot: 0.42,
-      R: 4.7,
+      R: 4.9,
       w: 0.7,
       z: 0.36,
       share: 0.13,
@@ -570,10 +570,11 @@ export function createButterflyScene(ctx) {
             (Math.random() - 0.5) * 14,
           );
         } else if (startFrom === "girl") {
+          // 从右侧女孩（girl-cutout）所在的粒子区域飞出
           start = new THREE.Vector3(
-            -9 + (Math.random() - 0.5) * 7,
-            -4 + (Math.random() - 0.5) * 9,
-            2 + (Math.random() - 0.5) * 5,
+            12 + (Math.random() - 0.5) * 14,
+            -5 + (Math.random() - 0.5) * 13,
+            -1 + (Math.random() - 0.5) * 6,
           );
         } else if (startFrom === "flower") {
           start = new THREE.Vector3(
@@ -812,7 +813,8 @@ export function createButterflyScene(ctx) {
           this.haloOpacity *
           this.depthAlpha *
           (0.72 + 0.28 * Math.sin(time * 0.7 + this.flapPhase)) *
-          this.fade;
+          this.fade *
+          Math.min(1, this.progress * 2.5);
         this.halo.scale.setScalar(
           this.haloScale * (0.94 + 0.06 * Math.sin(time * 0.6)),
         );
@@ -836,6 +838,7 @@ export function createButterflyScene(ctx) {
   let flowerGather = null;
   let text1Gather = null;
   let butterflies = [];
+  let butterfliesSpawned = false;
   let text2Gather = null;
   let starTrail = null;
   let trailFade = 1;
@@ -932,13 +935,13 @@ export function createButterflyScene(ctx) {
       mode: "flower",
       startFrom: "meteor",
       haloColor: 0xff8ad8,
-      haloOpacity: 0.07,
-      haloScale: 9.0,
+      haloOpacity: 0.075,
+      haloScale: 9.4,
     });
-    flowerHalo = makeGlowSprite(0xffb8d8, 0.07, 9.0);
+    flowerHalo = makeGlowSprite(0xffb8d8, 0.075, 9.4);
     flowerHalo.position.set(-7.0, 3.6, -4.4);
     scene.add(flowerHalo);
-    flowerCore = makeGlowSprite(0xffd27a, 0.5, 1.35);
+    flowerCore = makeGlowSprite(0xffd27a, 0.52, 1.45);
     flowerCore.position.set(-7.0, 3.6, -2.7);
     scene.add(flowerCore);
 
@@ -969,9 +972,9 @@ export function createButterflyScene(ctx) {
         startFrom: "girl",
         flapSpeed: 4.6,
         flapPhase: 0.4,
-        pathAmpX: 4.8,
-        pathAmpY: 3.0,
-        pathSpeed: 0.9,
+        pathAmpX: 8.8,
+        pathAmpY: 5.0,
+        pathSpeed: 1.05,
         haloColor: 0x7bd8ff,
         haloOpacity: 0.1,
         haloScale: 6.5,
@@ -987,9 +990,9 @@ export function createButterflyScene(ctx) {
         startFrom: "girl",
         flapSpeed: 5.8,
         flapPhase: 1.9,
-        pathAmpX: 5.4,
-        pathAmpY: 3.2,
-        pathSpeed: 1.1,
+        pathAmpX: 9.2,
+        pathAmpY: 5.2,
+        pathSpeed: 1.25,
         haloColor: 0x9fb8ff,
         haloOpacity: 0.07,
         haloScale: 4.2,
@@ -1002,12 +1005,12 @@ export function createButterflyScene(ctx) {
         offsetY: -1.0,
         offsetZ: 3.0,
         mode: "butterfly",
-        startFrom: "flower",
+        startFrom: "girl",
         flapSpeed: 5.2,
         flapPhase: 3.4,
-        pathAmpX: 4.8,
-        pathAmpY: 3.0,
-        pathSpeed: 0.8,
+        pathAmpX: 8.6,
+        pathAmpY: 4.8,
+        pathSpeed: 0.95,
         haloColor: 0xb99bff,
         haloOpacity: 0.065,
         haloScale: 4.0,
@@ -1020,12 +1023,12 @@ export function createButterflyScene(ctx) {
         offsetY: 3.0,
         offsetZ: -5.5,
         mode: "butterfly",
-        startFrom: "flower",
+        startFrom: "girl",
         flapSpeed: 4.2,
         flapPhase: 5.1,
-        pathAmpX: 6.0,
-        pathAmpY: 3.4,
-        pathSpeed: 1.2,
+        pathAmpX: 9.8,
+        pathAmpY: 5.4,
+        pathSpeed: 1.35,
         haloColor: 0x8fe6ff,
         haloOpacity: 0.06,
         haloScale: 3.6,
@@ -1051,21 +1054,19 @@ export function createButterflyScene(ctx) {
       if (flowerHalo) {
         flowerHalo.material.opacity =
           0.04 + 0.018 * Math.sin(time * 1.4) + 0.012 * Math.sin(time * 0.7);
-        flowerHalo.scale.setScalar(8.8 + 0.6 * Math.sin(time * 1.1));
+        flowerHalo.scale.setScalar(9.2 + 0.65 * Math.sin(time * 1.1));
       }
       if (flowerCore) {
         flowerCore.material.opacity = 0.3 + 0.12 * Math.sin(time * 3.1);
-        flowerCore.scale.setScalar(1.35 + 0.16 * Math.sin(time * 3.1));
+        flowerCore.scale.setScalar(1.45 + 0.17 * Math.sin(time * 3.1));
       }
       state.cameraTarget.set(-0.4, 0.4, 34);
       state.lookTarget.set(0.4, 0.2, 0);
       if (state.phaseTime >= 4.6) {
-        scenes.meteor.hideGirl();
         if (text1Gather) {
           fadeOut(text1Gather);
           text1Gather = null;
         }
-        enterButterflies();
         gotoPhase(PHASE.GIRL_TO_BUTTERFLY);
       }
     }
@@ -1073,6 +1074,10 @@ export function createButterflyScene(ctx) {
     // ---- 阶段 4：女孩消散 → 蝴蝶 ----
     if (state.phase === PHASE.GIRL_TO_BUTTERFLY) {
       if (flowerGather) flowerGather.update(dt, time);
+      if (!butterfliesSpawned && state.phaseTime >= 0.55) {
+        enterButterflies();
+        butterfliesSpawned = true;
+      }
       const emitList4 = [];
       for (const b of butterflies) {
         b.update(dt, time);
